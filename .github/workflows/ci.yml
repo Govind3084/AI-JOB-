@@ -1,36 +1,91 @@
 name: ci
-on: [push, pull_request]
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 jobs:
   test:
     runs-on: ubuntu-latest
+
     defaults:
       run:
-          working-directory: ai-job-twincafe-fixed/video-jobs
+        working-directory: ai-job-twincafe-fixed/video-jobs
+
     services:
       postgres:
         image: postgres:16-alpine
-        env: {POSTGRES_USER: jobs, POSTGRES_PASSWORD: jobs, POSTGRES_DB: jobs_test}
-        ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U jobs" --health-interval 2s --health-retries 15
+        env:
+          POSTGRES_USER: jobs
+          POSTGRES_PASSWORD: jobs
+          POSTGRES_DB: jobs_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U jobs"
+          --health-interval 2s
+          --health-retries 15
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
-        with: {python-version: "3.13"}
-      - run: pip install -r requirements-dev.txt
-      - run: pytest -q
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run automated tests
+        run: pytest -q
+
   compose:
     runs-on: ubuntu-latest
+
     defaults:
       run:
-          working-directory: ai-job-twincafe-fixed/video-jobs
+        working-directory: ai-job-twincafe-fixed/video-jobs
+
     steps:
       - uses: actions/checkout@v4
-      - run: docker compose up -d --build --wait db api worker
-      - run: |
-          id=$(curl -fsS -X POST localhost:8000/jobs -H 'content-type: application/json' \
-               -d '{"video_url":"https://example.com/a.mp4"}' | jq -r .id)
-          for i in $(seq 30); do
-            curl -fsS localhost:8000/jobs/$id | jq -e '.status=="succeeded"' && exit 0
+
+      - name: Start Docker services
+        run: docker compose up -d --build --wait db api worker
+
+      - name: Wait for API readiness
+        run: |
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/readyz; then
+              echo "API is ready"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs
+          exit 1
+
+      - name: Test job submission and processing
+        run: |
+          id=$(curl -fsS -X POST http://localhost:8000/jobs \
+            -H "Content-Type: application/json" \
+            -d '{"video_url":"https://example.com/a.mp4"}' \
+            | jq -er '.id')
+
+          echo "Job ID: $id"
+
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/jobs/$id \
+              | jq -e '.status == "succeeded"'; then
+              echo "Job processed successfully"
+              exit 0
+            fi
             sleep 1
           done
-          docker compose logs; exit 1
+
+          docker compose logs
+          exit 1
+
+      - name: Cleanup Docker services
+        if: always()
+        run: docker compose down
