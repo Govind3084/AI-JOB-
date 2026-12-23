@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: video-jobs
+          working-directory: ai-job-twincafe-fixed/video-jobs
     services:
       postgres:
         image: postgres:16-alpine
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: video-jobs
+          working-directory: ai-job-twincafe-fixed/video-jobs
     steps:
       - uses: actions/checkout@v4
       - run: docker compose up -d --build --wait db api worker
