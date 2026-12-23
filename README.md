@@ -9,7 +9,7 @@ The implementation focuses on reliable job execution, concurrency control, failu
 ## Quick Review
 
 ```bash
-cd video-jobs
+cd ai-job-twincafe-fixed/video-jobs
 docker compose up --build -d
 
 curl -X POST http://localhost:8000/jobs \
@@ -91,9 +91,8 @@ PostgreSQL serves as both the persistent job store and the job queue. The API an
 ### Clone the repository
 
 ```bash
-git clone https://github.com/Govind3084/AI-JOB-TWINCAFE.git
-
-cd AI-JOB-TWINCAFE/video-jobs
+git clone https://github.com/Govind3084/AI-JOB-.git
+cd AI-JOB-/ai-job-twincafe-fixed/video-jobs
 ```
 
 ### Start the application
