@@ -1,0 +1,36 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: video-jobs
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: {POSTGRES_USER: jobs, POSTGRES_PASSWORD: jobs, POSTGRES_DB: jobs_test}
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U jobs" --health-interval 2s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
+  compose:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: video-jobs
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait db api worker
+      - run: |
+          id=$(curl -fsS -X POST localhost:8000/jobs -H 'content-type: application/json' \
+               -d '{"video_url":"https://example.com/a.mp4"}' | jq -r .id)
+          for i in $(seq 30); do
+            curl -fsS localhost:8000/jobs/$id | jq -e '.status=="succeeded"' && exit 0
+            sleep 1
+          done
+          docker compose logs; exit 1
